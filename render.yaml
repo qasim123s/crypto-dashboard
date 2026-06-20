@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: crypto-dashboard
+    runtime: docker
+    plan: starter            # ~$7/mo for always-on; free plan sleeps when idle
+    envVars:
+      - key: BYBIT_ENV
+        value: testnet
+      - key: AUTO_EXECUTE
+        value: "false"       # flip to true in dashboard only after you trust the signals
+      - key: BYBIT_API_KEY
+        sync: false          # set as a secret in the Render dashboard
+      - key: BYBIT_API_SECRET
+        sync: false

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Crypto Trading Dashboard</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root{--bg:#0b0e13;--panel:#141821;--panel2:#1b212c;--line:#2a3240;--text:#d7dde6;
+        --muted:#8a94a6;--green:#26a69a;--red:#ef5350;--blue:#4f9bff;--amber:#f0b90b;--purple:#b388ff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--text);font-size:13px}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--panel);
+         border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
+  .pill{padding:3px 9px;border-radius:20px;background:var(--panel2);color:var(--muted);font-size:11px}
+  .pill.live{color:var(--green)} .pill.warn{color:var(--amber)}
+  select,button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+       border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer}
+  #price{font-weight:700;font-size:15px}
+  .wrap{display:grid;grid-template-columns:1fr 320px;gap:10px;padding:10px}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .card h2{font-size:12px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  #chart{height:430px} #cvd{height:120px;margin-top:6px}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:6px}
+  .legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  .lg-ema20::before{background:var(--blue)} .lg-ema50::before{background:var(--amber)}
+  .lg-ema200::before{background:var(--purple)} .lg-vwap::before{background:#fff}
+  .lg-poc::before{background:#ff9800}
+  .setup{border-left:3px solid var(--muted);padding:8px 10px;border-radius:6px;background:var(--panel2)}
+  .setup.long{border-color:var(--green)} .setup.short{border-color:var(--red)}
+  .setup .row{display:flex;justify-content:space-between;margin:3px 0}
+  .setup .side{font-weight:700;text-transform:uppercase}
+  .setup .side.long{color:var(--green)} .setup .side.short{color:var(--red)}
+  .reasons{font-size:11px;color:var(--muted);margin-top:6px}
+  .reasons li{margin:2px 0}
+  table{width:100%;border-collapse:collapse;font-size:11px}
+  th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-weight:500}
+  .win{color:var(--green)} .loss{color:var(--red)} .flagged{color:var(--amber)}
+  .news-item{padding:5px 0;border-bottom:1px solid var(--line);font-size:11px}
+  .news-item a{color:var(--text);text-decoration:none} .news-item a:hover{text-decoration:underline}
+  .s-pos{color:var(--green)} .s-neg{color:var(--red)}
+  .vp-bar{height:8px;background:linear-gradient(90deg,var(--blue),transparent);border-radius:3px;margin:2px 0}
+  .muted{color:var(--muted)} .mono{font-variant-numeric:tabular-nums}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ Crypto Dashboard</h1>
+  <select id="symbol">
+    <option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option>
+  </select>
+  <select id="interval">
+    <option value="1">1m</option><option value="5" selected>5m</option>
+    <option value="15">15m</option><option value="60">1h</option><option value="240">4h</option>
+  </select>
+  <span id="price" class="mono">—</span>
+  <span class="pill" id="conn">connecting…</span>
+  <span class="pill" id="envpill">env</span>
+  <span class="pill" id="sentpill">news —</span>
+</header>
+
+<div class="wrap">
+  <div>
+    <div class="card">
+      <h2>Price &amp; Indicators</h2>
+      <div id="chart"></div>
+      <div class="legend">
+        <span class="lg-ema20">EMA20</span><span class="lg-ema50">EMA50</span>
+        <span class="lg-ema200">EMA200</span><span class="lg-vwap">VWAP</span>
+        <span class="lg-poc">POC</span>
+        <span style="color:var(--green)">━ support</span><span style="color:var(--red)">━ resistance</span>
+      </div>
+      <div id="cvd"></div>
+      <div class="legend"><span style="color:var(--purple)">CVD (cumulative volume delta)</span>
+        <span id="divtag" class="muted"></span></div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="card">
+      <h2>Active Setup (min 1:4 R:R)</h2>
+      <div id="setup"><div class="muted">Scanning for confluence…</div></div>
+    </div>
+    <div class="card">
+      <h2>Volume Profile</h2>
+      <div id="vp" class="grid2"></div>
+      <div id="vpbars" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Market News &amp; Sentiment</h2>
+      <div id="news"><div class="muted">Loading…</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" style="grid-template-columns:1fr">
+  <div class="card">
+    <h2>Trade Journal <span id="jstats" class="muted" style="text-transform:none"></span></h2>
+    <div style="overflow:auto">
+      <table id="journal"><thead><tr>
+        <th>Time</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP</th>
+        <th>R:R</th><th>Score</th><th>Status</th><th>Mode</th><th>PnL</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let chart, cvdChart, candleSeries, volSeries, ema20S, ema50S, ema200S, vwapS, cvdS;
+let srLines = [], vpLines = [], ws;
+
+function fmt(n){ return n==null?'—':Number(n).toLocaleString(undefined,{maximumFractionDigits:2}); }
+
+function initCharts(){
+  const opts = {
+    layout:{background:{color:'#0b0e13'},textColor:'#8a94a6'},
+    grid:{vertLines:{color:'#1b212c'},horzLines:{color:'#1b212c'}},
+    timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#2a3240'},
+    rightPriceScale:{borderColor:'#2a3240'},
+    crosshair:{mode:1}
+  };
+  chart = LightweightCharts.createChart($('#chart'), {...opts, height:430});
+  candleSeries = chart.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',
+      borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
+  volSeries = chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'',
+      color:'#2a3240'});
+  volSeries.priceScale().applyOptions({scaleMargins:{top:0.85,bottom:0}});
+  ema20S = chart.addLineSeries({color:'#4f9bff',lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+  ema50S = chart.addLineSeries({color:'#f0b90b',lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+  ema200S= chart.addLineSeries({color:'#b388ff',lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+  vwapS  = chart.addLineSeries({color:'#ffffff',lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false});
+
+  cvdChart = LightweightCharts.createChart($('#cvd'), {...opts, height:120});
+  cvdS = cvdChart.addLineSeries({color:'#b388ff',lineWidth:2,priceLineVisible:false});
+  // sync time scales
+  chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{ if(r) cvdChart.timeScale().setVisibleLogicalRange(r); });
+  cvdChart.timeScale().subscribeVisibleLogicalRangeChange(r=>{ if(r) chart.timeScale().setVisibleLogicalRange(r); });
+}
+
+const toSec = ms => Math.floor(ms/1000);
+
+function render(msg){
+  const c = msg.candles, ind = msg.indicators;
+  candleSeries.setData(c.map(k=>({time:toSec(k.t),open:k.o,high:k.h,low:k.l,close:k.c})));
+  volSeries.setData(c.map(k=>({time:toSec(k.t),value:k.v,color:k.c>=k.o?'#26a69a55':'#ef535055'})));
+  const L = s => s.map(p=>({time:toSec(p.t),value:p.value}));
+  ema20S.setData(L(ind.ema20)); ema50S.setData(L(ind.ema50));
+  ema200S.setData(L(ind.ema200)); vwapS.setData(L(ind.vwap));
+  cvdS.setData(L(ind.cvd));
+
+  // price
+  const last = c[c.length-1];
+  $('#price').textContent = fmt(last.c);
+  $('#price').style.color = last.c>=last.o?'var(--green)':'var(--red)';
+
+  // S/R price lines
+  srLines.forEach(l=>candleSeries.removePriceLine(l)); srLines=[];
+  vpLines.forEach(l=>candleSeries.removePriceLine(l)); vpLines=[];
+  (ind.sr.support||[]).forEach(s=>srLines.push(candleSeries.createPriceLine(
+    {price:s.price,color:'#26a69a',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:'S'})));
+  (ind.sr.resistance||[]).forEach(s=>srLines.push(candleSeries.createPriceLine(
+    {price:s.price,color:'#ef5350',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:'R'})));
+
+  // volume profile
+  const vp = ind.volume_profile;
+  if(vp.poc){
+    vpLines.push(candleSeries.createPriceLine({price:vp.poc,color:'#ff9800',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:'POC'}));
+    vpLines.push(candleSeries.createPriceLine({price:vp.vah,color:'#ff980088',lineWidth:1,lineStyle:3,axisLabelVisible:true,title:'VAH'}));
+    vpLines.push(candleSeries.createPriceLine({price:vp.val,color:'#ff980088',lineWidth:1,lineStyle:3,axisLabelVisible:true,title:'VAL'}));
+    $('#vp').innerHTML = `<div>POC <b class="mono">${fmt(vp.poc)}</b></div>
+      <div>VAH <b class="mono">${fmt(vp.vah)}</b></div>
+      <div>VAL <b class="mono">${fmt(vp.val)}</b></div>`;
+    const bins=(vp.bins||[]).slice().sort((a,b)=>b.vol-a.vol).slice(0,8).sort((a,b)=>b.price-a.price);
+    const mx=Math.max(...bins.map(b=>b.vol),1);
+    $('#vpbars').innerHTML = bins.map(b=>`<div style="display:flex;align-items:center;gap:6px">
+      <span class="mono muted" style="width:64px">${fmt(b.price)}</span>
+      <div class="vp-bar" style="width:${10+85*b.vol/mx}%"></div></div>`).join('');
+  }
+
+  // CVD divergence tag
+  const d = ind.cvd_divergence;
+  $('#divtag').textContent = d ? `⚠ ${d.type} divergence detected` : '';
+  $('#divtag').className = d ? (d.type==='bullish'?'s-pos':'s-neg') : 'muted';
+
+  // setup
+  renderSetup(msg.setup);
+  // sentiment pill
+  const sv = msg.news_sentiment;
+  $('#sentpill').textContent = `news ${sv>0?'+':''}${sv}`;
+  $('#sentpill').className = 'pill '+(sv>0.15?'live':sv<-0.15?'warn':'');
+}
+
+function renderSetup(s){
+  if(!s){ $('#setup').innerHTML='<div class="muted">No valid setup right now — waiting for confluence.</div>'; return; }
+  $('#setup').innerHTML = `<div class="setup ${s.side}">
+    <div class="row"><span class="side ${s.side}">${s.side}</span>
+      <span class="mono">R:R <b>1:${s.risk_reward}</b></span></div>
+    <div class="row"><span class="muted">Entry</span><b class="mono">${fmt(s.entry)}</b></div>
+    <div class="row"><span class="muted">Stop loss</span><b class="mono loss">${fmt(s.stop_loss)}</b></div>
+    <div class="row"><span class="muted">Take profit</span><b class="mono win">${fmt(s.take_profit)}</b></div>
+    <div class="row"><span class="muted">Confluence score</span><b>${s.score}</b></div>
+    <div class="row"><span class="muted">Target structure-backed</span><b>${s.structure_backed_target?'yes':'extrapolated'}</b></div>
+    <ul class="reasons">${s.reasons.map(r=>`<li>• ${r}</li>`).join('')}</ul>
+  </div>`;
+}
+
+async function loadNews(){
+  try{ const r=await fetch('/api/news'); const j=await r.json();
+    $('#news').innerHTML = (j.headlines||[]).slice(0,8).map(h=>{
+      const cls=h.sentiment>0?'s-pos':h.sentiment<0?'s-neg':'muted';
+      return `<div class="news-item"><a href="${h.url}" target="_blank" rel="noopener">${h.title}</a>
+        <span class="${cls}"> ${h.sentiment>0?'▲':h.sentiment<0?'▼':''}</span>
+        <div class="muted">${h.source}</div></div>`;}).join('') || '<div class="muted">No headlines.</div>';
+  }catch(e){ $('#news').innerHTML='<div class="muted">News unavailable.</div>'; }
+}
+
+async function loadJournal(){
+  try{ const r=await fetch('/api/journal'); const j=await r.json();
+    const st=j.stats;
+    $('#jstats').textContent = `— ${st.total} logged · ${st.wins}W/${st.losses}L`+
+      (st.win_rate!=null?` · ${(st.win_rate*100).toFixed(0)}% win · PnL ${st.total_pnl}`:'');
+    $('#journal tbody').innerHTML = (j.trades||[]).map(t=>{
+      const sc=t.status==='win'?'win':t.status==='loss'?'loss':'flagged';
+      const dt=new Date(t.created_ms).toLocaleString();
+      return `<tr><td class="muted">${dt}</td><td>${t.symbol}</td>
+        <td class="${t.side==='long'?'win':'loss'}">${t.side}</td>
+        <td class="mono">${fmt(t.entry)}</td><td class="mono">${fmt(t.stop_loss)}</td>
+        <td class="mono">${fmt(t.take_profit)}</td><td class="mono">1:${t.risk_reward}</td>
+        <td>${t.score??''}</td><td class="${sc}">${t.status}</td><td class="muted">${t.mode}</td>
+        <td class="mono ${t.pnl>0?'win':t.pnl<0?'loss':''}">${t.pnl!=null?fmt(t.pnl):'—'}</td></tr>`;
+    }).join('');
+  }catch(e){}
+}
+
+function connect(){
+  if(ws) ws.close();
+  const sym=$('#symbol').value, intv=$('#interval').value;
+  const proto = location.protocol==='https:'?'wss':'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/candles?symbol=${sym}&interval=${intv}`);
+  ws.onopen = ()=>{ $('#conn').textContent='● live'; $('#conn').className='pill live'; };
+  ws.onclose= ()=>{ $('#conn').textContent='reconnecting…'; $('#conn').className='pill warn'; setTimeout(connect,3000); };
+  ws.onmessage = e=>{ const m=JSON.parse(e.data);
+    if(m.type==='error'){ $('#conn').textContent='data error'; $('#conn').className='pill warn'; return; }
+    render(m); };
+}
+
+async function health(){
+  try{ const j=await (await fetch('/api/health')).json();
+    $('#envpill').textContent = j.env+(j.trading_enabled?' · auto-exec ON':' · signals only');
+    $('#envpill').className = 'pill '+(j.trading_enabled?'live':'');
+  }catch(e){}
+}
+
+initCharts(); connect(); health(); loadNews(); loadJournal();
+$('#symbol').onchange = connect; $('#interval').onchange = connect;
+setInterval(loadNews, 120000);
+setInterval(loadJournal, 15000);
+window.addEventListener('resize', ()=>{ chart.applyOptions({width:$('#chart').clientWidth});
+  cvdChart.applyOptions({width:$('#cvd').clientWidth}); });
+</script>
+</body>
+</html>
